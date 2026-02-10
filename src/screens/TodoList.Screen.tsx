@@ -4,10 +4,11 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import ScreenWrapper from '../components/ScreenWrapper.component';
 import HeaderNavigation from '../components/HeaderNavigation';
 import { deleteTaskService, updateTaskService } from '../services/todoServices';
@@ -18,9 +19,12 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 import { RootState } from '../redux/store';
 import useTodo from '../hooks/useTodo';
+import { TODO_ITEM } from '../types/todo.types';
+
+type SORT_TYPE = 'ALL' | 'COMPLETED' | 'PENDING';
 
 // FUTURE OPTIMIZATION
-// we can have filters, based on the isCompleted, 
+// we can have filters, based on the isCompleted,
 // we have search option based on the text
 
 export default function TodoListScreen() {
@@ -30,6 +34,30 @@ export default function TodoListScreen() {
 
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [searchText, setSearchText] = useState('');
+
+  const [sortType, setSortType] = useState<SORT_TYPE>('ALL');
+
+  const filteredSortedTodos = useMemo(() => {
+    let list = [...(toDoItem ?? [])];
+
+    // search
+    if (searchText.trim()) {
+      list = list.filter(item =>
+        item.title.toLowerCase().includes(searchText.toLowerCase()),
+      );
+    }
+
+    if (sortType === 'COMPLETED') {
+      list = list.filter(item => item.completed);
+    }
+
+    if (sortType === 'PENDING') {
+      list = list.filter(item => !item.completed);
+    }
+
+    return list;
+  }, [toDoItem, searchText, sortType]);
 
   // api is calling with the correct id, but i am not sur why it is not showing in the ui and updating the data
   // may be is it because data is not depend on any user because we are not using any auth method here,
@@ -94,7 +122,7 @@ export default function TodoListScreen() {
   const renderTodoList = () => {
     return (
       <FlatList
-        data={toDoItem ?? []}
+        data={filteredSortedTodos}
         keyExtractor={item => item.id.toString()}
         renderItem={({ item }) => (
           <TodoItem
@@ -138,6 +166,42 @@ export default function TodoListScreen() {
     );
   };
 
+  const renderFilterAndSearchContainer = () => {
+    return (
+      <View>
+        <TextInput
+          placeholder="Search task..."
+          placeholderTextColor={'gray'}
+          value={searchText}
+          onChangeText={setSearchText}
+          style={styles.searchInput}
+        />
+        <View style={styles.sortContainer}>
+          {[
+            { key: 'ALL', label: 'All' },
+            { key: 'COMPLETED', label: 'Completed' },
+            { key: 'PENDING', label: 'Pending' },
+          ].map(item => {
+            const isActive = sortType === item.key;
+
+            return (
+              <TouchableOpacity
+                key={item.key}
+                onPress={() => setSortType(item.key as any)}
+                style={[styles.sortButton, isActive && styles.sortButtonActive]}
+              >
+                <Text
+                  style={[styles.sortText, isActive && styles.sortTextActive]}
+                >
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+    );
+  };
   return (
     <ScreenWrapper
       backgroundColor="#e1f3ef"
@@ -147,7 +211,9 @@ export default function TodoListScreen() {
         isVisible={isTodoListLoading || isLoading}
         message={isLoading ? 'Updating Task' : 'Getting Task'}
       />
+
       {renderAddTaskButton()}
+      {renderFilterAndSearchContainer()}
       {renderTodoList()}
     </ScreenWrapper>
   );
@@ -162,5 +228,37 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginVertical: 15,
+  },
+  searchInput: {
+    backgroundColor: '#fff',
+    padding: 10,
+    borderRadius: 6,
+    marginBottom: 10,
+  },
+  sortContainer: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+  sortButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: '#E5E7EB',
+  },
+
+  sortButtonActive: {
+    backgroundColor: '#16A34A',
+  },
+
+  sortText: {
+    fontSize: 12,
+    color: '#374151',
+    fontWeight: '500',
+  },
+
+  sortTextActive: {
+    color: '#fff',
+    fontWeight: '700',
   },
 });
